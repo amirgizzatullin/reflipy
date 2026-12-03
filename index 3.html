@@ -1,0 +1,753 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<title>REFLIP</title><script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>:root{--ink:#10202b;--sea:#0f4c5c;--flip:#ff5a36;--paper:#f4f6f5;--card:#fff;--mute:#6b7b84}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:"Trebuchet MS",system-ui,sans-serif;padding-bottom:72px}
+h1,h2,h3{margin:0}.top{background:var(--sea);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+.logo{font-weight:800;font-size:22px;letter-spacing:-.5px}.bal{background:#ffffff1f;border-radius:20px;padding:6px 12px;font-weight:700}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 16px}.chip{border:0;background:#fff;border-radius:18px;padding:8px 14px;white-space:nowrap}
+.chip.on{background:var(--ink);color:#fff}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 16px}
+.card{background:var(--card);border-radius:16px;overflow:hidden;box-shadow:0 1px 0 #0001;cursor:pointer}
+.ph{height:96px;display:grid;place-items:center;font-size:40px;background:linear-gradient(135deg,#dfe9e6,#c9dad5)}
+.cb{padding:10px}.price{font-weight:800;font-size:17px}.sub{color:var(--mute);font-size:13px}
+.nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #0001;padding-bottom:env(safe-area-inset-bottom)}
+.nav button{flex:1;border:0;background:none;padding:12px 0;font-size:12px;color:var(--mute)}.nav .on{color:var(--flip);font-weight:700}
+.modal{position:fixed;inset:0;background:#0008;display:flex;align-items:flex-end;z-index:10}
+.sheet{background:#fff;border-radius:22px 22px 0 0;padding:18px;width:100%;max-height:88vh;overflow:auto;animation:up .2s}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.msg{background:#eef2f1;border-radius:14px;padding:10px 12px;margin:8px 0;max-width:85%}.me{background:var(--sea);color:#fff;margin-left:auto}
+.btn{border:0;border-radius:12px;padding:12px 16px;font-weight:700;background:var(--flip);color:#fff}.btn:disabled{opacity:.5}
+.row{display:flex;gap:8px}.row input{flex:1;border:1px solid #0003;border-radius:12px;padding:10px;font-size:16px}
+.quick{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.quick button{border:1px solid #0002;background:#fff;border-radius:14px;padding:7px 10px}
+.empty{text-align:center;color:var(--mute);padding:40px 16px}
+.night{--paper:#0d1a22;--card:#16262f;--ink:#e8eef0;--mute:#8fa3ab}
+.night .sheet,.night .nav,.night .chip,.night .quick button,.night .row input{background:#16262f;color:#e8eef0}
+.night .chip.on{background:#e8eef0;color:#10202b}.night .msg{background:#1f333d;color:#e8eef0}.night .me{background:var(--sea)}
+.ph{overflow:hidden;position:relative}.ph span{position:absolute;right:6px;top:4px}
+.ph{height:120px}
+</style></head><body><div id="root"></div>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script>
+"use strict";
+var _a;
+const { useEffect, useState } = React;
+const tgw = (_a = window.Telegram) === null || _a === void 0 ? void 0 : _a.WebApp;
+const API = "https://aulunummzlxqpozshmyh.supabase.co/functions/v1/api";
+async function api(action, body = {}) {
+    var _a, _b;
+    const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json", "x-init-data": (_a = tgw === null || tgw === void 0 ? void 0 : tgw.initData) !== null && _a !== void 0 ? _a : "" },
+        body: JSON.stringify({ action, ...body }) });
+    const j = await r.json();
+    if (!r.ok)
+        throw new Error((_b = j.error) !== null && _b !== void 0 ? _b : "network");
+    return j;
+}
+const CATS = [["phones", "Телефоны", "📱"], ["cars", "Машины", "🚗"], ["pc", "Компьютеры", "💻"], ["tech", "Техника", "🔌"], ["clothes", "Одежда", "👟"]];
+const icon = (c) => { var _a, _b; return (_b = (_a = CATS.find(x => x[0] === c)) === null || _a === void 0 ? void 0 : _a[2]) !== null && _b !== void 0 ? _b : "📦"; };
+const rub = (n) => n.toLocaleString("ru-RU") + " ₽";
+const TITLES = ["Новичок", "Начинающий перекуп", "Опытный торговец", "Мастер сделок", "Бизнесмен", "Магнат", "Император рынка"];
+const AVATARS = ["🙂", "😎", "🤠", "🦊", "🐺", "🦁", "🐼", "🚀"];
+const PREMIUM = ["👑", "🦄", "🐉"];
+const CONDS = ["Отличное", "Хорошее", "Есть царапины", "Требует ремонта"];
+const ERR = { bad_price: "Цена должна быть выше предложения покупателя и не выше вашей", no_offer: "Предложение уже недействительно", avatar_locked: "Этот аватар нужно купить в магазине", bad_nick: "Ник: 3–16 символов, буквы, цифры, пробел и _", rate_limited: "Слишком часто. Подождите немного.", already_owned: "Это у вас уже есть", too_many: "Слишком много попыток, подождите немного", invoice_failed: "Не удалось создать счёт, попробуйте позже", not_done: "Задание ещё не выполнено", already_claimed: "Награда уже получена", seller_changed_mind: "Продавец передумал продавать.", item_locked: "Телефон заблокирован — сначала разблокируйте его в iCloud-мастерской.", not_enough_em: "Не хватает EM Coins", max_level: "Максимальный уровень", item_unavailable: "Вещь недоступна", not_enough_money: "Не хватает денег", listing_unavailable: "Товар уже забрали", gone: "Объявление снято" };
+function App() {
+    var _a, _b, _c;
+    const [me, setMe] = useState(null), [tab, setTab] = useState("market"), [cat, setCat] = useState("phones");
+    const [items, setItems] = useState([]), [locked, setLocked] = useState(false), [open, setOpen] = useState(null);
+    const [inv, setInv] = useState([]), [sales, setSales] = useState([]), [sellItem, setSellItem] = useState(null), [toast, setToast] = useState(""), [fixItem, setFixItem] = useState(null), [icOpen, setIcOpen] = useState(false), [ownerOpen, setOwnerOpen] = useState(false), [shopOpen, setShopOpen] = useState(false), [needs, setNeeds] = useState(false), [sort, setSort] = useState("new"), [conds, setConds] = useState([]), [pmin, setPmin] = useState(""), [pmax, setPmax] = useState(""), [fOpen, setFOpen] = useState(false), [more, setMore] = useState(false), [reps, setReps] = useState([]), [err, setErr] = useState("");
+    const load = () => api("me").then(r => { if (r.needs_profile)
+        setNeeds(true);
+    else {
+        setNeeds(false);
+        setMe(r);
+    } }).catch(() => setErr("Нет соединения. Попробуйте ещё раз."));
+    useEffect(() => { tgw === null || tgw === void 0 ? void 0 : tgw.ready(); tgw === null || tgw === void 0 ? void 0 : tgw.expand(); load(); }, []);
+    useEffect(() => { var _a; document.body.classList.toggle("night", !!((_a = me === null || me === void 0 ? void 0 : me.items) === null || _a === void 0 ? void 0 : _a.includes("theme_night"))); }, [me]);
+    const loadFeed = (offset = 0, append = false) => api("feed", { category: cat, sort, conds, min: pmin, max: pmax, offset })
+        .then(r => { setItems(prev => append ? [...prev, ...r.items] : r.items); setLocked(!!r.locked); setMore(!!r.more); }).catch(() => setErr("Не удалось загрузить ленту"));
+    useEffect(() => { if (me && tab === "market")
+        loadFeed(); }, [!!me, cat, tab, sort, conds.join(), pmin, pmax]);
+    useEffect(() => { if (me && tab === "stuff")
+        loadInv(); }, [me, tab]);
+    const loadInv = () => api("inventory").then(r => { var _a; setInv(r.items); setSales(r.sales); setReps((_a = r.repairs) !== null && _a !== void 0 ? _a : []); if (r.fixed)
+        setToast(`Отремонтировано: ${r.fixed}`); if (r.unlocked)
+        setToast(`iCloud: разблокировано телефонов — ${r.unlocked}`); if (r.sold) {
+        setToast(`Продано вещей: ${r.sold}. Деньги на балансе!`);
+        load();
+    } });
+    if (err && !me)
+        return React.createElement("div", { className: "empty" }, err);
+    if (needs)
+        return React.createElement(Create, { onDone: load });
+    if (!me)
+        return React.createElement("div", { className: "empty" }, "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430\u2026");
+    return React.createElement(React.Fragment, null,
+        React.createElement("div", { className: "top" },
+            React.createElement("span", { className: "logo" },
+                "REFLIP",
+                React.createElement("span", { style: { fontSize: 11, opacity: .6 } }, " v3")),
+            React.createElement("span", { className: "bal" }, rub(me.me.rub))),
+        tab === "market" && React.createElement(React.Fragment, null,
+            React.createElement("div", { className: "chips" }, CATS.map(c => React.createElement("button", { key: c[0], className: "chip" + (cat === c[0] ? " on" : ""), onClick: () => setCat(c[0]) },
+                c[2],
+                " ",
+                c[1]))),
+            React.createElement("div", { className: "row", style: { padding: "0 16px 10px", alignItems: "center" } },
+                React.createElement("select", { value: sort, onChange: e => setSort(e.target.value), style: { flex: 1, padding: 9, borderRadius: 12, border: "1px solid #0003" } },
+                    React.createElement("option", { value: "new" }, "\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u043D\u043E\u0432\u044B\u0435"),
+                    React.createElement("option", { value: "price_asc" }, "\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0434\u0435\u0448\u0451\u0432\u044B\u0435"),
+                    React.createElement("option", { value: "price_desc" }, "\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0434\u043E\u0440\u043E\u0433\u0438\u0435")),
+                React.createElement("button", { className: "chip", onClick: () => setFOpen(!fOpen) },
+                    "\u0424\u0438\u043B\u044C\u0442\u0440\u044B",
+                    conds.length || pmin || pmax ? " •" : "")),
+            fOpen && React.createElement("div", { style: { padding: "0 16px 10px" } },
+                React.createElement("div", { className: "quick" }, CONDS.map(c => React.createElement("button", { key: c, style: conds.includes(c) ? { background: "var(--ink)", color: "#fff" } : {}, onClick: () => setConds(conds.includes(c) ? conds.filter(x => x !== c) : [...conds, c]) }, c))),
+                React.createElement("div", { className: "row" },
+                    React.createElement("input", { inputMode: "numeric", placeholder: "\u0426\u0435\u043D\u0430 \u043E\u0442", value: pmin, onChange: e => setPmin(e.target.value.replace(/\D/g, "")) }),
+                    React.createElement("input", { inputMode: "numeric", placeholder: "\u0426\u0435\u043D\u0430 \u0434\u043E", value: pmax, onChange: e => setPmax(e.target.value.replace(/\D/g, "")) }))),
+            locked && React.createElement("div", { className: "empty" }, "\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u043E\u0441\u0432\u043E\u0439 \u0442\u043E\u0440\u0433 \u043D\u0430 \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u0430\u0445 \u0434\u043E 5 000 \u20BD. \u041E\u0441\u0442\u0430\u043B\u044C\u043D\u043E\u0435 \u043E\u0442\u043A\u0440\u043E\u0435\u0442\u0441\u044F \u043F\u043E\u0441\u043B\u0435 \u043F\u0435\u0440\u0432\u043E\u0439 \u043F\u0435\u0440\u0435\u043F\u0440\u043E\u0434\u0430\u0436\u0438."),
+            !locked && !items.length && React.createElement("div", { className: "empty" }, "\u0418\u0449\u0435\u043C \u043E\u0431\u044A\u044F\u0432\u043B\u0435\u043D\u0438\u044F\u2026"),
+            React.createElement("div", { className: "grid" }, items.map(i => React.createElement("div", { className: "card", key: i.id, onClick: () => setOpen(i) },
+                React.createElement("div", { className: "ph" },
+                    React.createElement(Pic, { title: `${i.brand} ${i.model}`, cat: i.category }),
+                    i.hot && React.createElement("span", { style: { fontSize: 14 } }, " \uD83D\uDD25")),
+                React.createElement("div", { className: "cb" },
+                    React.createElement("div", { className: "price" }, rub(i.price)),
+                    React.createElement("div", null,
+                        i.brand,
+                        " ",
+                        i.model),
+                    React.createElement("div", { className: "sub" }, i.cond))))),
+            more && React.createElement("div", { style: { padding: 16 } },
+                React.createElement("button", { className: "btn", style: { width: "100%" }, onClick: () => loadFeed(items.length, true) }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0435\u0449\u0451"))),
+        tab === "stuff" && React.createElement("div", { style: { padding: 16 } },
+            React.createElement("button", { className: "btn", style: { width: "100%", marginBottom: 12, background: "var(--ink)" }, onClick: () => setIcOpen(true) }, "iCloud-\u043C\u0430\u0441\u0442\u0435\u0440\u0441\u043A\u0430\u044F \uD83D\uDD12"),
+            !inv.length ? React.createElement("div", { className: "empty" }, "\u041F\u043E\u043A\u0430 \u043F\u0443\u0441\u0442\u043E. \u041A\u0443\u043F\u0438 \u0447\u0442\u043E-\u043D\u0438\u0431\u0443\u0434\u044C \u043D\u0430 \u0440\u044B\u043D\u043A\u0435.") :
+                inv.map(i => React.createElement("div", { className: "card", key: i.id, style: { marginBottom: 10 } },
+                    React.createElement("div", { className: "cb" },
+                        React.createElement("div", { className: "row", style: { alignItems: "center" } },
+                            React.createElement("div", { className: "ph", style: { width: 64, height: 64, borderRadius: 10, flex: "none" } },
+                                React.createElement(Pic, { title: i.title, cat: i.category })),
+                            React.createElement("b", null, i.title)),
+                        React.createElement("div", { className: "sub" },
+                            "\u041A\u0443\u043F\u043B\u0435\u043D\u043E \u0437\u0430 ",
+                            rub(i.buy_price),
+                            " \u00B7 ",
+                            i.cond),
+                        i.icloud && React.createElement("div", { className: "sub" }, "\uD83D\uDD12 iCloud-\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u043A\u0430"),
+                        i.status === "listed" ? React.createElement(SaleInfo, { sale: sales.find(x => x.inventory_id === i.id), onDone: () => { loadInv(); load(); } })
+                            : i.status === "repairing" ? React.createElement("div", { className: "sub" }, "\uD83D\uDD27 \u0412 \u0440\u0435\u043C\u043E\u043D\u0442\u0435\u2026") : i.status === "unlocking" ? React.createElement("div", { className: "sub" }, "\uD83D\uDD13 \u0412 iCloud-\u043C\u0430\u0441\u0442\u0435\u0440\u0441\u043A\u043E\u0439\u2026")
+                                : React.createElement("div", { className: "row", style: { marginTop: 8 } },
+                                    !i.icloud && React.createElement("button", { className: "btn", onClick: () => setSellItem(i) }, "\u041F\u0440\u043E\u0434\u0430\u0442\u044C"),
+                                    ["Требует ремонта", "Есть царапины"].includes(i.cond) && React.createElement("button", { className: "btn", style: { background: "var(--sea)" }, onClick: () => setFixItem(i) }, "\u041F\u043E\u0447\u0438\u043D\u0438\u0442\u044C")))))),
+        toast && React.createElement("div", { className: "msg", style: { margin: 16 }, onClick: () => setToast("") }, toast),
+        shopOpen && React.createElement(Shop, { owned: (_a = me.items) !== null && _a !== void 0 ? _a : [], onClose: () => { setShopOpen(false); load(); }, onPaid: load }),
+        ownerOpen && React.createElement(Owner, { onClose: () => { setOwnerOpen(false); load(); } }),
+        icOpen && React.createElement(ICloud, { items: inv.filter(x => x.icloud && x.status === "owned"), onClose: () => { setIcOpen(false); loadInv(); load(); } }),
+        fixItem && React.createElement(Repair, { item: fixItem, onClose: () => { setFixItem(null); loadInv(); load(); } }),
+        sellItem && React.createElement(Sell, { item: sellItem, onClose: () => { setSellItem(null); loadInv(); } }),
+        tab === "home" && React.createElement(Quests, { onClaim: load }),
+        tab === "skills" && React.createElement(Skills, { em: me.me.em, onBuy: load }),
+        !me.me.tutorial_done && React.createElement(Tutorial, { onDone: load }),
+        tab === "me" && React.createElement("div", { style: { padding: 16 } },
+            React.createElement("h2", null,
+                React.createElement("span", { style: ((_b = me.items) === null || _b === void 0 ? void 0 : _b.includes("frame_gold")) ? { border: "3px solid #d4a017", borderRadius: "50%", padding: 4 } : {} }, me.me.avatar),
+                " ",
+                me.me.nick),
+            React.createElement("div", { className: "quick" }, [...AVATARS, ...(((_c = me.items) === null || _c === void 0 ? void 0 : _c.includes("avatar_pack")) ? PREMIUM : [])].map(a => React.createElement("button", { key: a, style: { fontSize: 22 }, onClick: () => api("set_avatar", { avatar: a }).then(load) }, a))),
+            React.createElement("p", { className: "sub" },
+                "\u0423\u0440\u043E\u0432\u0435\u043D\u044C ",
+                me.me.level,
+                " \u00B7 ",
+                TITLES[me.me.level - 1],
+                " \u00B7 XP ",
+                me.me.xp),
+            React.createElement("p", null,
+                "\u0411\u0430\u043B\u0430\u043D\u0441: ",
+                rub(me.me.rub),
+                " \u00B7 EM Coins: ",
+                me.me.em),
+            React.createElement("p", null,
+                React.createElement("button", { className: "btn", onClick: () => setShopOpen(true) }, "\u041C\u0430\u0433\u0430\u0437\u0438\u043D \u2B50")),
+            me.owner && React.createElement("button", { className: "btn", style: { background: "var(--ink)" }, onClick: () => setOwnerOpen(true) }, "OWNER-\u043F\u0430\u043D\u0435\u043B\u044C")),
+        React.createElement("div", { className: "nav" }, [["home", "Главная"], ["market", "Рынок"], ["stuff", "Мои вещи"], ["skills", "Прокачка"], ["me", "Профиль"]].map(t => React.createElement("button", { key: t[0], className: tab === t[0] ? "on" : "", onClick: () => setTab(t[0]) }, t[1]))),
+        open && React.createElement(Deal, { item: open, onClose: () => { setOpen(null); load(); } }));
+}
+function Deal({ item, onClose }) {
+    const [log, setLog] = useState([{ me: false, t: item.descr }]);
+    const [amount, setAmount] = useState(""), [agreed, setAgreed] = useState(null), [busy, setBusy] = useState(false), [done, setDone] = useState(false);
+    const say = (me, t) => setLog(l => [...l, { me, t }]);
+    const QS = [["available", "Ещё продаётся?"], ["why", "Почему продаёте?"], ["defects", "Есть дефекты?"], ["photos", "Можно ещё фото?"], ["discount", "Готовы уступить?"],
+        ...(item.category === "cars" ? [["history", "Что с историей авто?"]] : [])];
+    async function ask(k, label) {
+        var _a;
+        if (busy)
+            return;
+        setBusy(true);
+        say(true, label);
+        try {
+            const r = await api("ask", { id: item.id, q: k });
+            say(false, r.reply);
+            if (r.gone)
+                setDone(true);
+        }
+        catch (e) {
+            say(false, (_a = ERR[e.message]) !== null && _a !== void 0 ? _a : "Ошибка, попробуйте ещё раз");
+        }
+        setBusy(false);
+    }
+    async function offer() {
+        var _a;
+        const n = Number(amount);
+        if (!n || busy)
+            return;
+        setBusy(true);
+        say(true, `Заберу сегодня за ${rub(n)}`);
+        try {
+            const r = await api("offer", { id: item.id, amount: n });
+            say(false, r.reply);
+            if (r.agreed)
+                setAgreed(r.agreed);
+            if (r.gone)
+                setDone(true);
+        }
+        catch (e) {
+            say(false, (_a = ERR[e.message]) !== null && _a !== void 0 ? _a : "Ошибка, попробуйте ещё раз");
+        }
+        setBusy(false);
+        setAmount("");
+    }
+    async function buy() {
+        var _a;
+        if (busy)
+            return;
+        setBusy(true);
+        try {
+            const r = await api("buy", { id: item.id });
+            say(false, "Договорились! Товар в «Моих вещах».");
+            if (r.event)
+                say(false, "⚠️ " + r.event);
+            setDone(true);
+        }
+        catch (e) {
+            say(false, (_a = ERR[e.message]) !== null && _a !== void 0 ? _a : "Ошибка покупки");
+        }
+        setBusy(false);
+    }
+    return React.createElement("div", { className: "modal", onClick: onClose },
+        React.createElement("div", { className: "sheet", onClick: e => e.stopPropagation() },
+            React.createElement("div", { className: "ph", style: { height: 180, borderRadius: 14, marginBottom: 8 } },
+                React.createElement(Pic, { title: `${item.brand} ${item.model}`, cat: item.category })),
+            React.createElement(PhotoDebug, { title: `${item.brand} ${item.model}` }),
+            React.createElement("h3", null,
+                item.brand,
+                " ",
+                item.model),
+            React.createElement("div", { className: "price" }, rub(agreed !== null && agreed !== void 0 ? agreed : item.price)),
+            React.createElement("div", { className: "sub" },
+                item.cond,
+                " \u00B7 ",
+                Object.entries(item.specs).map(([k, v]) => `${k}: ${v}`).join(", "),
+                " \u00B7 ",
+                item.seller.name),
+            log.map((m, i) => React.createElement("div", { key: i, className: "msg" + (m.me ? " me" : "") }, m.t)),
+            !done && React.createElement(React.Fragment, null,
+                React.createElement("div", { className: "quick" },
+                    QS.map(q => React.createElement("button", { key: q[0], disabled: busy, onClick: () => ask(q[0], q[1]) }, q[1])),
+                    React.createElement("button", { onClick: onClose }, "\u0421\u043F\u0430\u0441\u0438\u0431\u043E, \u043F\u043E\u0434\u0443\u043C\u0430\u044E")),
+                React.createElement("div", { className: "row" },
+                    React.createElement("input", { inputMode: "numeric", placeholder: "\u0412\u0430\u0448\u0430 \u0446\u0435\u043D\u0430, \u20BD", value: amount, onChange: e => setAmount(e.target.value.replace(/\D/g, "")) }),
+                    React.createElement("button", { className: "btn", disabled: busy, onClick: offer }, "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C")),
+                React.createElement("p", null,
+                    React.createElement("button", { className: "btn", style: { width: "100%", background: "var(--sea)" }, disabled: busy, onClick: buy },
+                        "\u041A\u0443\u043F\u0438\u0442\u044C \u0437\u0430 ",
+                        rub(agreed !== null && agreed !== void 0 ? agreed : item.price))))));
+}
+function Sell({ item, onClose }) {
+    const [price, setPrice] = useState(String(Math.round(item.buy_price * 1.2 / 100) * 100)), [desc, setDesc] = useState(""), [promo, setPromo] = useState(false), [shots, setShots] = useState([]), [busy, setBusy] = useState(false), [msg, setMsg] = useState("");
+    const SHOTS = ["Общий вид", "Вблизи", "Комплект"];
+    async function go() {
+        var _a;
+        if (busy)
+            return;
+        setBusy(true);
+        try {
+            await api("sell", { id: item.id, price: Number(price), desc, promote: promo, photos: shots.length });
+            setMsg("Объявление опубликовано. Покупатель придёт через несколько минут — можно закрыть игру.");
+        }
+        catch (e) {
+            setMsg(e.message === "bad_price" ? "Цена должна быть от 1 ₽ до 5× цены покупки" : (_a = ERR[e.message]) !== null && _a !== void 0 ? _a : "Не получилось, попробуйте ещё раз");
+        }
+        setBusy(false);
+    }
+    return React.createElement("div", { className: "modal", onClick: onClose },
+        React.createElement("div", { className: "sheet", onClick: e => e.stopPropagation() },
+            React.createElement("h3", null,
+                "\u041F\u0440\u043E\u0434\u0430\u0442\u044C: ",
+                item.title),
+            React.createElement("p", { className: "sub" },
+                "\u041A\u0443\u043F\u0438\u043B\u0438 \u0437\u0430 ",
+                rub(item.buy_price),
+                ". \u0421\u043B\u0438\u0448\u043A\u043E\u043C \u0432\u044B\u0441\u043E\u043A\u0430\u044F \u0446\u0435\u043D\u0430 \u2014 \u043F\u043E\u043A\u0443\u043F\u0430\u0442\u0435\u043B\u044C \u0443\u0439\u0434\u0451\u0442 \u0438\u043B\u0438 \u043F\u043E\u043F\u0440\u043E\u0441\u0438\u0442 \u0441\u043A\u0438\u043D\u0443\u0442\u044C."),
+            msg ? React.createElement("div", { className: "msg" }, msg) : React.createElement(React.Fragment, null,
+                React.createElement("div", { className: "row" },
+                    React.createElement("input", { inputMode: "numeric", value: price, onChange: e => setPrice(e.target.value.replace(/\D/g, "")) })),
+                React.createElement("div", { className: "row", style: { marginTop: 8 } },
+                    React.createElement("input", { placeholder: "\u041E\u043F\u0438\u0441\u0430\u043D\u0438\u0435 (\u0434\u043E 140 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432)", maxLength: 140, value: desc, onChange: e => setDesc(e.target.value) })),
+                React.createElement("p", { className: "sub" }, "\u0424\u043E\u0442\u043E \u043F\u043E\u0432\u044B\u0448\u0430\u044E\u0442 \u0434\u043E\u0432\u0435\u0440\u0438\u0435 \u043F\u043E\u043A\u0443\u043F\u0430\u0442\u0435\u043B\u0435\u0439:"),
+                React.createElement("div", { className: "quick" }, SHOTS.map(x => React.createElement("button", { key: x, style: shots.includes(x) ? { background: "var(--ink)", color: "#fff" } : {}, onClick: () => setShots(shots.includes(x) ? shots.filter(y => y !== x) : [...shots, x]) }, x))),
+                React.createElement("div", { className: "quick" },
+                    React.createElement("button", { style: promo ? { background: "var(--ink)", color: "#fff" } : {}, onClick: () => setPromo(!promo) }, "\u26A1 \u041F\u0440\u043E\u0434\u0432\u0438\u0436\u0435\u043D\u0438\u0435 \u00B7 200 \u20BD (\u043F\u043E\u043A\u0443\u043F\u0430\u0442\u0435\u043B\u044C \u043F\u0440\u0438\u0434\u0451\u0442 \u0431\u044B\u0441\u0442\u0440\u0435\u0435)")),
+                React.createElement("button", { className: "btn", style: { width: "100%" }, disabled: busy, onClick: go }, "\u0412\u044B\u0441\u0442\u0430\u0432\u0438\u0442\u044C"))));
+}
+function SaleInfo({ sale, onDone }) {
+    const [busy, setBusy] = useState(false), [amt, setAmt] = useState(""), [msg, setMsg] = useState("");
+    if (!sale)
+        return React.createElement("div", { className: "sub" }, "\u23F3 \u0412 \u043F\u0440\u043E\u0434\u0430\u0436\u0435");
+    async function answer(accept) { if (busy)
+        return; setBusy(true); try {
+        await api("offer_answer", { id: sale.id, accept });
+    }
+    catch { } setBusy(false); onDone(); }
+    async function counter() {
+        var _a;
+        const n = Number(amt);
+        if (!n || busy)
+            return;
+        setBusy(true);
+        try {
+            const r = await api("counter", { id: sale.id, price: n });
+            setMsg(r.result === "deal" ? "Сделка! Покупатель согласился." : r.result === "counter" ? "Покупатель подумал и немного поднял цену." : "Покупатель ушёл.");
+        }
+        catch (e) {
+            setMsg((_a = ERR[e.message]) !== null && _a !== void 0 ? _a : "Не получилось, попробуйте ещё раз");
+        }
+        setBusy(false);
+        setAmt("");
+        onDone();
+    }
+    if (sale.status === "offer")
+        return React.createElement("div", { className: "msg", style: { maxWidth: "100%" } },
+            "\u041F\u043E\u043A\u0443\u043F\u0430\u0442\u0435\u043B\u044C \u043F\u0440\u043E\u0441\u0438\u0442 \u0441\u043A\u0438\u043D\u0443\u0442\u044C \u0434\u043E ",
+            rub(sale.buyer_offer),
+            " (\u0432\u044B \u043F\u0440\u043E\u0441\u0438\u043B\u0438 ",
+            rub(sale.price),
+            "). \u041F\u0440\u0435\u0434\u043B\u043E\u0436\u0435\u043D\u0438\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u043D\u0435\u0434\u043E\u043B\u0433\u043E.",
+            msg && React.createElement("div", { className: "sub" }, msg),
+            React.createElement("div", { className: "row", style: { marginTop: 8 } },
+                React.createElement("button", { className: "btn", disabled: busy, onClick: () => answer(true) }, "\u0421\u043E\u0433\u043B\u0430\u0441\u0438\u0442\u044C\u0441\u044F"),
+                React.createElement("button", { className: "btn", style: { background: "var(--sea)" }, disabled: busy, onClick: () => answer(false) }, "\u041E\u0442\u043A\u0430\u0437\u0430\u0442\u044C")),
+            React.createElement("div", { className: "row", style: { marginTop: 8 } },
+                React.createElement("input", { inputMode: "numeric", placeholder: "\u0421\u0432\u043E\u044F \u0446\u0435\u043D\u0430, \u20BD", value: amt, onChange: e => setAmt(e.target.value.replace(/\D/g, "")) }),
+                React.createElement("button", { className: "btn", disabled: busy, onClick: counter }, "\u041F\u0440\u0435\u0434\u043B\u043E\u0436\u0438\u0442\u044C")));
+    return React.createElement("div", { className: "sub" },
+        "\u23F3 \u0412 \u043F\u0440\u043E\u0434\u0430\u0436\u0435 \u0437\u0430 ",
+        rub(sale.price),
+        " \u2014 \u0436\u0434\u0451\u043C \u043F\u043E\u043A\u0443\u043F\u0430\u0442\u0435\u043B\u044F");
+}
+// Настоящие фото: ищем статью о модели в Википедии и берём её главное фото (кэш в браузере)
+const OVR = { "Bosch Serie 4": "Bosch washing machine", "Dyson V8": "Dyson V8 vacuum cleaner", "Sony PlayStation 4": "PlayStation 4",
+    "The North Face Nuptse": "The North Face Nuptse jacket", "Adidas Samba": "Adidas Samba shoes", "Nike Air Force 1": "Nike Air Force 1 sneakers", "Honor 8A": "Honor 8A", "Realme C11": "Realme C11", "Realme 8 Pro": "Realme 8 Pro" };
+let cache = {};
+try {
+    cache = JSON.parse(localStorage.getItem("reflip_photos") || "{}");
+}
+catch { }
+const pending = {};
+const why = {};
+function findPhoto(title) {
+    var _a;
+    if (title in cache)
+        return Promise.resolve(cache[title] || null);
+    if (pending[title])
+        return pending[title];
+    const q = encodeURIComponent((_a = OVR[title]) !== null && _a !== void 0 ? _a : title);
+    return pending[title] = fetch(`https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${q}&gsrlimit=4&prop=pageimages&piprop=thumbnail&pithumbsize=480&format=json&origin=*`)
+        .then(r => r.json()).then(j => {
+        var _a, _b, _c, _d;
+        const pages = Object.values((_b = (_a = j.query) === null || _a === void 0 ? void 0 : _a.pages) !== null && _b !== void 0 ? _b : {}).sort((a, b) => a.index - b.index);
+        const url = (_d = (_c = pages.find(p => { var _a; return (_a = p.thumbnail) === null || _a === void 0 ? void 0 : _a.source; })) === null || _c === void 0 ? void 0 : _c.thumbnail.source) !== null && _d !== void 0 ? _d : null;
+        why[title] = url ? "ok" : "в Википедии нет картинки для «" + decodeURIComponent(q) + "»";
+        cache[title] = url !== null && url !== void 0 ? url : "";
+        try {
+            localStorage.setItem("reflip_photos", JSON.stringify(cache));
+        }
+        catch { }
+        return url;
+    }).catch((e) => { var _a; why[title] = "ошибка запроса: " + ((_a = e === null || e === void 0 ? void 0 : e.message) !== null && _a !== void 0 ? _a : e); return null; });
+}
+function PhotoDebug({ title }) {
+    const [t, setT] = useState("загрузка…"), [u, setU] = useState(null), [img, setImg] = useState("");
+    useEffect(() => { findPhoto(title).then(x => { var _a; setU(x); setT(x ? "адрес найден" : "нет: " + ((_a = why[title]) !== null && _a !== void 0 ? _a : "?")); }); }, [title]);
+    return React.createElement("div", { className: "sub", style: { fontSize: 11 } },
+        "\u0424\u043E\u0442\u043E: ",
+        t,
+        img && " · " + img,
+        u && React.createElement("img", { src: u, alt: "", style: { width: 1, height: 1 }, onLoad: () => setImg("картинка загружена"), onError: () => setImg("картинка НЕ загрузилась") }));
+}
+function Pic({ title, cat }) {
+    const [url, setUrl] = useState(null), [bad, setBad] = useState(false);
+    useEffect(() => { let on = true; findPhoto(title).then(u => { if (on)
+        setUrl(u); }); return () => { on = false; }; }, [title]);
+    if (!url || bad)
+        return React.createElement(React.Fragment, null, icon(cat));
+    return React.createElement("img", { src: url, alt: "", loading: "lazy", onError: () => setBad(true), style: { width: "100%", height: "100%", objectFit: "contain", background: "#fff" } });
+}
+const PRICE = { phones: [1500, 3500], pc: [1500, 3500], cars: [8000, 15000], clothes: [200, 600], tech: [1000, 2500] };
+function Repair({ item, onClose }) {
+    var _a;
+    const [mode, setMode] = useState("self"), [q, setQ] = useState(1), [busy, setBusy] = useState(false), [msg, setMsg] = useState("");
+    const base = ((_a = PRICE[item.category]) !== null && _a !== void 0 ? _a : PRICE.tech)[mode === "self" ? 0 : 1], cost = Math.round(base * [0.7, 1, 1.6][q]);
+    async function go() {
+        var _a;
+        if (busy)
+            return;
+        setBusy(true);
+        try {
+            await api("repair", { id: item.id, mode, quality: q });
+            setMsg(mode === "self" ? "Чините сами: готово через ~3 минуты." : "Мастерская взялась за работу: ~1,5 минуты.");
+        }
+        catch (e) {
+            setMsg((_a = ERR[e.message]) !== null && _a !== void 0 ? _a : "Не получилось, попробуйте ещё раз");
+        }
+        setBusy(false);
+    }
+    return React.createElement("div", { className: "modal", onClick: onClose },
+        React.createElement("div", { className: "sheet", onClick: e => e.stopPropagation() },
+            React.createElement("h3", null,
+                "\u041F\u043E\u0447\u0438\u043D\u0438\u0442\u044C: ",
+                item.title),
+            React.createElement("div", { className: "quick" }, [["self", "Самому (дешевле, риск выше)"], ["shop", "В мастерской (дороже, надёжнее)"]].map(m => React.createElement("button", { key: m[0], style: mode === m[0] ? { background: "var(--ink)", color: "#fff" } : {}, onClick: () => setMode(m[0]) }, m[1]))),
+            React.createElement("div", { className: "quick" }, ["Эконом", "Стандарт", "Премиум"].map((n, i) => React.createElement("button", { key: n, style: q === i ? { background: "var(--ink)", color: "#fff" } : {}, onClick: () => setQ(i) }, n))),
+            React.createElement("p", { className: "sub" },
+                "\u0426\u0435\u043D\u0430: ",
+                rub(cost),
+                ". \u041F\u043E\u0447\u0438\u043D\u0435\u043D\u043D\u0430\u044F \u0432\u0435\u0449\u044C \u043F\u0440\u043E\u0434\u0430\u0451\u0442\u0441\u044F \u0434\u043E\u0440\u043E\u0436\u0435, \u043D\u043E \u0440\u0435\u043C\u043E\u043D\u0442 \u043C\u043E\u0436\u0435\u0442 \u043D\u0435 \u043F\u043E\u043B\u0443\u0447\u0438\u0442\u044C\u0441\u044F."),
+            msg ? React.createElement("div", { className: "msg" }, msg) : React.createElement("button", { className: "btn", style: { width: "100%" }, disabled: busy, onClick: go },
+                "\u041D\u0430\u0447\u0430\u0442\u044C \u0440\u0435\u043C\u043E\u043D\u0442 \u0437\u0430 ",
+                rub(cost))));
+}
+const SK = [["negotiator", "Переговорщик", "Продавцы уступают чуть больше: −2% к их минимальной цене за уровень"],
+    ["nose", "Чутьё перекупа", "Чаще попадаются выгодные объявления"], ["master", "Мастер", "Ремонт дешевле на 5% и чаще удаётся (самому)"],
+    ["marketer", "Маркетолог", "Покупатели приходят быстрее на 8% за уровень"], ["reputation", "Репутация", "Покупатели готовы платить на 2% больше за уровень"]];
+function Skills({ em, onBuy }) {
+    const [lv, setLv] = useState({}), [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
+    const load = () => api("skills").then(r => setLv(Object.fromEntries(r.skills.map((x) => [x.skill, x.lvl]))));
+    useEffect(() => { load(); }, []);
+    async function buy(k) {
+        var _a;
+        if (busy)
+            return;
+        setBusy(true);
+        try {
+            await api("buy_skill", { skill: k });
+            setMsg("");
+            await load();
+            onBuy();
+        }
+        catch (e) {
+            setMsg((_a = ERR[e.message]) !== null && _a !== void 0 ? _a : "Ошибка");
+        }
+        setBusy(false);
+    }
+    return React.createElement("div", { style: { padding: 16 } },
+        React.createElement("p", { className: "sub" },
+            "EM Coins: ",
+            em,
+            ". \u0418\u0445 \u0434\u0430\u044E\u0442 \u0437\u0430 \u043D\u043E\u0432\u044B\u0435 \u0443\u0440\u043E\u0432\u043D\u0438 \u0438 \u043E\u0431\u0443\u0447\u0435\u043D\u0438\u0435."),
+        msg && React.createElement("div", { className: "msg" }, msg),
+        SK.map(([k, n, d]) => {
+            var _a;
+            const l = (_a = lv[k]) !== null && _a !== void 0 ? _a : 0;
+            return React.createElement("div", { className: "card", key: k, style: { marginBottom: 10, cursor: "default" } },
+                React.createElement("div", { className: "cb" },
+                    React.createElement("b", null, n),
+                    " ",
+                    React.createElement("span", { className: "sub" },
+                        "\u0443\u0440. ",
+                        l,
+                        "/5"),
+                    React.createElement("div", { className: "sub" }, d),
+                    l < 5 && React.createElement("button", { className: "btn", style: { marginTop: 8 }, disabled: busy, onClick: () => buy(k) },
+                        "\u0423\u043B\u0443\u0447\u0448\u0438\u0442\u044C \u0437\u0430 ",
+                        10 * (l + 1),
+                        " EM")));
+        }));
+}
+const STEPS = ["Добро пожаловать в REFLIP! Ты перекупщик: покупаешь вещи дёшево, продаёшь дороже.",
+    "Открой «Рынок», выбери объявление и нажми на него — увидишь состояние и продавца.",
+    "В чате задавай вопросы и предлагай свою цену. Продавцы разные: жадные, торопливые, раздражительные. Не дави слишком сильно!",
+    "Купленное попадёт в «Мои вещи». Там вещь можно починить и выставить на продажу.",
+    "Для начала доступны только недорогие телефоны. После первой продажи откроется весь рынок. Удачи!"];
+function Tutorial({ onDone }) {
+    const [i, setI] = useState(0), [busy, setBusy] = useState(false);
+    async function next() {
+        if (i < STEPS.length - 1)
+            return setI(i + 1);
+        if (busy)
+            return;
+        setBusy(true);
+        try {
+            await api("tutorial_done");
+        }
+        catch { }
+        onDone();
+    }
+    return React.createElement("div", { className: "modal", style: { alignItems: "center", padding: 16 } },
+        React.createElement("div", { className: "sheet", style: { borderRadius: 22 } },
+            React.createElement("h3", null,
+                "\u041E\u0431\u0443\u0447\u0435\u043D\u0438\u0435 ",
+                i + 1,
+                "/",
+                STEPS.length),
+            React.createElement("p", null, STEPS[i]),
+            React.createElement("button", { className: "btn", style: { width: "100%" }, disabled: busy, onClick: next }, i < STEPS.length - 1 ? "Дальше" : "Начать игру")));
+}
+function ICloud({ items, onClose }) {
+    const [busy, setBusy] = useState(false), [msg, setMsg] = useState("");
+    const Q = [["Эконом", 2000, "2 мин, шанс 60%"], ["Стандарт", 3500, "3 мин, шанс 80%"], ["Премиум", 6000, "4 мин, шанс 95%"]];
+    async function go(id, q) {
+        var _a;
+        if (busy)
+            return;
+        setBusy(true);
+        try {
+            await api("icloud", { id, quality: q });
+            setMsg("Заявка принята. Результат придёт, когда услуга выполнится.");
+        }
+        catch (e) {
+            setMsg((_a = ERR[e.message]) !== null && _a !== void 0 ? _a : "Не получилось, попробуйте ещё раз");
+        }
+        setBusy(false);
+    }
+    return React.createElement("div", { className: "modal", onClick: onClose },
+        React.createElement("div", { className: "sheet", style: { background: "#10202b", color: "#fff" }, onClick: e => e.stopPropagation() },
+            React.createElement("h3", null, "iCloud-\u043C\u0430\u0441\u0442\u0435\u0440\u0441\u043A\u0430\u044F"),
+            React.createElement("p", { className: "sub" }, "\u0418\u0433\u0440\u043E\u0432\u0430\u044F \u0443\u0441\u043B\u0443\u0433\u0430 \u0434\u043B\u044F \u0437\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0445 \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u043E\u0432. \u0417\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0439 \u0442\u0435\u043B\u0435\u0444\u043E\u043D \u043D\u0435\u043B\u044C\u0437\u044F \u043F\u0440\u043E\u0434\u0430\u0442\u044C."),
+            msg && React.createElement("div", { className: "msg", style: { color: "#10202b" } }, msg),
+            !items.length && React.createElement("div", { className: "empty" }, "\u0417\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0445 \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u043E\u0432 \u043D\u0435\u0442."),
+            items.map(i => React.createElement("div", { key: i.id, style: { marginBottom: 14 } },
+                React.createElement("b", null, i.title),
+                " ",
+                React.createElement("span", { className: "sub" }, i.cond),
+                React.createElement("div", { className: "quick" }, Q.map((x, q) => React.createElement("button", { key: x[0], disabled: busy || !!msg, onClick: () => go(i.id, q) },
+                    x[0],
+                    " \u00B7 ",
+                    rub(x[1]),
+                    " \u00B7 ",
+                    x[2])))))));
+}
+const reward = (q) => [q.rub ? rub(q.rub) : "", q.xp ? q.xp + " XP" : "", q.em ? q.em + " EM" : ""].filter(Boolean).join(" · ");
+function Quests({ onClaim }) {
+    const [list, setList] = useState(null), [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
+    const load = () => api("quests").then(r => setList(r.quests)).catch(() => setMsg("Не удалось загрузить задания"));
+    useEffect(() => { load(); }, []);
+    async function claim(id) {
+        var _a;
+        if (busy)
+            return;
+        setBusy(true);
+        try {
+            const r = await api("claim", { id });
+            setMsg("Награда: " + reward(r.reward));
+            await load();
+            onClaim();
+        }
+        catch (e) {
+            setMsg((_a = ERR[e.message]) !== null && _a !== void 0 ? _a : "Не получилось, попробуйте ещё раз");
+        }
+        setBusy(false);
+    }
+    if (!list)
+        return React.createElement("div", { className: "empty" }, msg || "Загрузка…");
+    const groups = [["daily", "Задания на сегодня"], ["weekly", "Задания недели"], ["achievement", "Достижения"]];
+    return React.createElement("div", { style: { padding: 16 } },
+        React.createElement("p", { className: "sub" }, "\u0417\u0430\u0434\u0430\u043D\u0438\u044F \u043D\u0435\u043E\u0431\u044F\u0437\u0430\u0442\u0435\u043B\u044C\u043D\u044B: \u044D\u0442\u043E \u0434\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u0435 \u043D\u0430\u0433\u0440\u0430\u0434\u044B."),
+        msg && React.createElement("div", { className: "msg", onClick: () => setMsg("") }, msg),
+        groups.map(([k, name]) => React.createElement("div", { key: k },
+            React.createElement("h3", { style: { margin: "14px 0 8px" } }, name),
+            list.filter(q => q.kind === k).map(q => React.createElement("div", { className: "card", key: q.id, style: { marginBottom: 8, cursor: "default" } },
+                React.createElement("div", { className: "cb" },
+                    React.createElement("b", null, q.title),
+                    React.createElement("div", { className: "sub" }, reward(q)),
+                    React.createElement("div", { style: { background: "#e3e9e7", borderRadius: 6, height: 6, margin: "8px 0" } },
+                        React.createElement("div", { style: { width: (100 * q.progress / q.target) + "%", background: "var(--sea)", height: 6, borderRadius: 6 } })),
+                    React.createElement("div", { className: "row", style: { alignItems: "center", justifyContent: "space-between" } },
+                        React.createElement("span", { className: "sub" },
+                            q.progress,
+                            "/",
+                            q.target),
+                        q.claimed ? React.createElement("span", { className: "sub" }, "\u2713 \u041F\u043E\u043B\u0443\u0447\u0435\u043D\u043E") : React.createElement("button", { className: "btn", disabled: busy || q.progress < q.target, onClick: () => claim(q.id) }, "\u0417\u0430\u0431\u0440\u0430\u0442\u044C"))))))));
+}
+function Owner({ onClose }) {
+    const [pay, setPay] = useState(null), [sus, setSus] = useState([]), [sec, setSec] = useState("eco"), [eco, setEco] = useState(null), [tx, setTx] = useState([]), [q, setQ] = useState(""), [found, setFound] = useState(null), [amt, setAmt] = useState(""), [msg, setMsg] = useState(""), [sure, setSure] = useState(false), [busy, setBusy] = useState(false);
+    useEffect(() => { api("owner_economy").then(setEco).catch(() => setMsg("Нет доступа")); api("owner_stats").then(r => setTx(r.transactions)).catch(() => { }); api("owner_payments").then(setPay).catch(() => { }); api("owner_suspicious").then(r => setSus(r.items)).catch(() => { }); }, []);
+    async function run(fn, ok) { if (busy)
+        return; setBusy(true); try {
+        await fn();
+        setMsg(ok);
+    }
+    catch (e) {
+        setMsg("Ошибка: " + e.message);
+    } setBusy(false); }
+    const search = () => run(async () => { setSure(false); setFound(await api("owner_player", { q })); }, "");
+    const refresh = async () => setFound(await api("owner_player", { q: String(found.player.tg_id) }));
+    const grant = (currency) => run(async () => { await api("owner_grant", { target: found.player.tg_id, currency, amount: Number(amt) }); await refresh(); }, "Готово");
+    const ban = (banned) => run(async () => { await api("owner_ban", { target: found.player.tg_id, banned }); await refresh(); }, banned ? "Заблокирован" : "Разблокирован");
+    const del = () => run(async () => { await api("owner_delete", { target: found.player.tg_id, confirm: true }); setFound(null); setSure(false); }, "Профиль удалён");
+    const P = found === null || found === void 0 ? void 0 : found.player, S = found === null || found === void 0 ? void 0 : found.summary, dt = (d) => new Date(d).toLocaleString("ru-RU");
+    const row = (k, v) => React.createElement("div", { key: k, className: "row", style: { justifyContent: "space-between", padding: "4px 0" } },
+        React.createElement("span", { className: "sub" }, k),
+        React.createElement("b", null, typeof v === "number" ? v.toLocaleString("ru-RU") : v));
+    return React.createElement("div", { className: "modal", onClick: onClose },
+        React.createElement("div", { className: "sheet", onClick: e => e.stopPropagation() },
+            React.createElement("h3", null, "OWNER-\u043F\u0430\u043D\u0435\u043B\u044C"),
+            React.createElement("div", { className: "quick" }, [["eco", "Экономика"], ["tx", "Транзакции"], ["pl", "Игроки"], ["sus", "Подозрительное"]].map(x => React.createElement("button", { key: x[0], style: sec === x[0] ? { background: "var(--ink)", color: "#fff" } : {}, onClick: () => setSec(x[0]) }, x[1]))),
+            msg && React.createElement("div", { className: "msg", onClick: () => setMsg("") }, msg),
+            sec === "eco" && eco && React.createElement("div", null,
+                [["Игроков", eco.players], ["Активных за 7 дней", eco.active_7d], ["Покупок", eco.purchases], ["Продаж", eco.sales], ["Прибыль игроков, ₽", eco.profit],
+                    ["Рублей у игроков", eco.rub_total], ["EM у игроков", eco.em_total], ["Получено рублей (игра)", eco.rub_in], ["Потрачено рублей", eco.rub_out],
+                    ["Получено EM (игра)", eco.em_in], ["Потрачено EM", eco.em_out], ["Выдано вами, ₽", eco.granted_rub], ["Выдано вами, EM", eco.granted_em]].map(([k, v]) => row(k, v)),
+                pay && React.createElement(React.Fragment, null,
+                    React.createElement("h3", { style: { margin: "12px 0 4px" } }, "\u041F\u043B\u0430\u0442\u0435\u0436\u0438 Stars"),
+                    [["Оплачено заказов", pay.paid], ["Получено звёзд", pay.stars], ["Ожидают оплаты (24 ч)", pay.pending_24h], ...Object.entries(pay.by_product).map(([k, v]) => ["Товар: " + k, v])].map(([k, v]) => row(k, v))),
+                React.createElement("h3", { style: { margin: "12px 0 4px" } }, "\u0411\u0430\u043B\u0430\u043D\u0441\u044B \u0438\u0433\u0440\u043E\u043A\u043E\u0432"),
+                Object.entries(eco.balances).map(([k, v]) => row(k, v))),
+            sec === "tx" && React.createElement("div", null,
+                tx.map(t => React.createElement("div", { key: t.id, className: "msg", style: { maxWidth: "100%" } },
+                    React.createElement("b", null,
+                        t.amount > 0 ? "+" : "",
+                        t.amount,
+                        " ",
+                        t.currency === "rub" ? "₽" : "EM"),
+                    " \u00B7 ",
+                    t.reason,
+                    React.createElement("div", { className: "sub" },
+                        "\u0438\u0433\u0440\u043E\u043A ",
+                        t.tg_id,
+                        " \u00B7 ",
+                        dt(t.created_at),
+                        " \u00B7 ",
+                        t.id.slice(0, 8)))),
+                !tx.length && React.createElement("div", { className: "empty" }, "\u041E\u043F\u0435\u0440\u0430\u0446\u0438\u0439 \u043D\u0435\u0442")),
+            sec === "sus" && React.createElement("div", null,
+                !sus.length && React.createElement("div", { className: "empty" }, "\u041F\u043E\u0434\u043E\u0437\u0440\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0439 \u0430\u043A\u0442\u0438\u0432\u043D\u043E\u0441\u0442\u0438 \u043D\u0435\u0442"),
+                sus.map(x => {
+                    var _a;
+                    return React.createElement("div", { key: x.id, className: "msg", style: { maxWidth: "100%" } },
+                        React.createElement("b", null, x.kind),
+                        " \u00B7 \u0438\u0433\u0440\u043E\u043A ", (_a = x.tg_id) !== null && _a !== void 0 ? _a : "—",
+                        React.createElement("div", { className: "sub" },
+                            dt(x.created_at),
+                            " \u00B7 ",
+                            JSON.stringify(x.details)));
+                })),
+            sec === "pl" && React.createElement("div", null,
+                React.createElement("div", { className: "row" },
+                    React.createElement("input", { placeholder: "\u041D\u0438\u043A \u0438\u043B\u0438 Telegram ID", value: q, onChange: e => setQ(e.target.value) }),
+                    React.createElement("button", { className: "btn", disabled: busy, onClick: search }, "\u041D\u0430\u0439\u0442\u0438")),
+                P && React.createElement("div", { style: { marginTop: 12 } },
+                    React.createElement("h3", null, P.nick),
+                    [["Telegram ID", P.tg_id], ["Регистрация", dt(P.created_at)], ["Уровень / XP", `${P.level} / ${P.xp}`], ["Рубли", P.rub], ["EM Coins", P.em],
+                        ["Покупок", S.purchases], ["Продаж", S.sales], ["Прибыль, ₽", S.profit], ["Статус", P.banned ? "заблокирован" : "активен"]].map(([k, v]) => row(k, v)),
+                    React.createElement("div", { className: "row", style: { margin: "10px 0" } },
+                        React.createElement("input", { inputMode: "numeric", placeholder: "\u0421\u0443\u043C\u043C\u0430", value: amt, onChange: e => setAmt(e.target.value.replace(/[^\d-]/g, "")) }),
+                        React.createElement("button", { className: "btn", disabled: busy, onClick: () => grant("rub") }, "\u20BD"),
+                        React.createElement("button", { className: "btn", disabled: busy, onClick: () => grant("em") }, "EM")),
+                    React.createElement("div", { className: "row" },
+                        React.createElement("button", { className: "btn", style: { background: "var(--sea)" }, disabled: busy, onClick: () => ban(!P.banned) }, P.banned ? "Разблокировать" : "Заблокировать"),
+                        !sure ? React.createElement("button", { className: "btn", style: { background: "#9b1c1c" }, onClick: () => setSure(true) }, "\u0423\u0434\u0430\u043B\u0438\u0442\u044C")
+                            : React.createElement("button", { className: "btn", style: { background: "#9b1c1c" }, disabled: busy, onClick: del }, "\u0422\u043E\u0447\u043D\u043E \u0443\u0434\u0430\u043B\u0438\u0442\u044C?")),
+                    React.createElement("h3", { style: { margin: "12px 0 4px" } }, "\u041F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0435 \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u0438"),
+                    found.transactions.map((t) => React.createElement("div", { key: t.id, className: "sub" },
+                        dt(t.created_at),
+                        " \u00B7 ",
+                        t.amount,
+                        " ",
+                        t.currency,
+                        " \u00B7 ",
+                        t.reason))))));
+}
+function Shop({ owned, onClose, onPaid }) {
+    const [data, setData] = useState(null), [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
+    const load = () => api("shop").then(setData).catch(() => setMsg("Не удалось загрузить магазин"));
+    useEffect(() => { load(); }, []);
+    async function buy(id) {
+        var _a;
+        if (busy)
+            return;
+        setBusy(true);
+        try {
+            const r = await api("buy_stars", { product: id });
+            if (!(tgw === null || tgw === void 0 ? void 0 : tgw.openInvoice)) {
+                setMsg("Оплата работает только внутри Telegram.");
+                setBusy(false);
+                return;
+            }
+            tgw.openInvoice(r.link, (st) => {
+                if (st === "paid") {
+                    setMsg("Оплата принята! Покупка появится через несколько секунд.");
+                    [2000, 5000, 10000].forEach(t => setTimeout(() => { onPaid(); load(); }, t));
+                }
+                else if (st === "cancelled")
+                    setMsg("Оплата отменена.");
+                else if (st === "failed")
+                    setMsg("Оплата не прошла.");
+                setBusy(false);
+            });
+        }
+        catch (e) {
+            setMsg((_a = ERR[e.message]) !== null && _a !== void 0 ? _a : "Не получилось, попробуйте ещё раз");
+            setBusy(false);
+        }
+    }
+    const boost = (data === null || data === void 0 ? void 0 : data.boost_until) && new Date(data.boost_until) > new Date() ? new Date(data.boost_until).toLocaleString("ru-RU") : null;
+    return React.createElement("div", { className: "modal", onClick: onClose },
+        React.createElement("div", { className: "sheet", onClick: e => e.stopPropagation() },
+            React.createElement("h3", null, "\u041C\u0430\u0433\u0430\u0437\u0438\u043D"),
+            React.createElement("p", { className: "sub" }, "\u0412\u0441\u0451 \u043D\u0435\u043E\u0431\u044F\u0437\u0430\u0442\u0435\u043B\u044C\u043D\u043E: \u0438\u0433\u0440\u0430 \u043F\u043E\u043B\u043D\u043E\u0441\u0442\u044C\u044E \u043F\u0440\u043E\u0445\u043E\u0434\u0438\u0442\u0441\u044F \u0431\u0435\u0437 \u043F\u043E\u043A\u0443\u043F\u043E\u043A. \u041E\u043F\u043B\u0430\u0442\u0430 \u2014 \u0437\u0432\u0451\u0437\u0434\u0430\u043C\u0438 Telegram."),
+            boost && React.createElement("div", { className: "msg" },
+                "\u26A1 \u0423\u0441\u043A\u043E\u0440\u0438\u0442\u0435\u043B\u044C \u043F\u0440\u043E\u0434\u0430\u0436 \u0434\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0434\u043E ",
+                boost),
+            msg && React.createElement("div", { className: "msg", onClick: () => setMsg("") }, msg),
+            !data && React.createElement("div", { className: "empty" }, "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430\u2026"), data === null || data === void 0 ? void 0 :
+            data.products.map((p) => React.createElement("div", { className: "card", key: p.id, style: { marginBottom: 8, cursor: "default" } },
+                React.createElement("div", { className: "cb" },
+                    React.createElement("b", null, p.title),
+                    React.createElement("div", { className: "sub" }, p.descr),
+                    React.createElement("div", { style: { marginTop: 8 } }, p.item && owned.includes(p.item) ? React.createElement("span", { className: "sub" }, "\u2713 \u041A\u0443\u043F\u043B\u0435\u043D\u043E") :
+                        React.createElement("button", { className: "btn", disabled: busy, onClick: () => buy(p.id) },
+                            p.stars,
+                            " \u2B50 \u041A\u0443\u043F\u0438\u0442\u044C")))))));
+}
+function Create({ onDone }) {
+    var _a, _b, _c;
+    const [nick, setNick] = useState(((_c = (_b = (_a = tgw === null || tgw === void 0 ? void 0 : tgw.initDataUnsafe) === null || _a === void 0 ? void 0 : _a.user) === null || _b === void 0 ? void 0 : _b.first_name) !== null && _c !== void 0 ? _c : "").slice(0, 16)), [av, setAv] = useState(AVATARS[0]), [busy, setBusy] = useState(false), [msg, setMsg] = useState("");
+    async function go() {
+        var _a;
+        if (busy)
+            return;
+        setBusy(true);
+        try {
+            await api("me", { nick, avatar: av });
+            onDone();
+        }
+        catch (e) {
+            setMsg((_a = ERR[e.message]) !== null && _a !== void 0 ? _a : "Не получилось, попробуйте ещё раз");
+            setBusy(false);
+        }
+    }
+    return React.createElement("div", { style: { padding: 24 } },
+        React.createElement("h2", null, "\u0414\u043E\u0431\u0440\u043E \u043F\u043E\u0436\u0430\u043B\u043E\u0432\u0430\u0442\u044C \u0432 REFLIP"),
+        React.createElement("p", { className: "sub" }, "\u0412\u044B\u0431\u0435\u0440\u0438 \u043D\u0438\u043A \u0438 \u0430\u0432\u0430\u0442\u0430\u0440. \u041D\u0438\u043A \u043D\u0435\u043B\u044C\u0437\u044F \u0431\u0443\u0434\u0435\u0442 \u0441\u043A\u0440\u044B\u0442\u044C \u043E\u0442 \u0434\u0440\u0443\u0433\u0438\u0445 \u0438\u0433\u0440\u043E\u043A\u043E\u0432."),
+        React.createElement("div", { className: "quick" }, AVATARS.map(a => React.createElement("button", { key: a, style: { fontSize: 26, ...(av === a ? { background: "var(--ink)" } : {}) }, onClick: () => setAv(a) }, a))),
+        React.createElement("div", { className: "row" },
+            React.createElement("input", { placeholder: "\u0418\u0433\u0440\u043E\u0432\u043E\u0439 \u043D\u0438\u043A", value: nick, onChange: e => setNick(e.target.value) })),
+        msg && React.createElement("div", { className: "msg" }, msg),
+        React.createElement("p", null,
+            React.createElement("button", { className: "btn", style: { width: "100%" }, disabled: busy, onClick: go }, "\u041D\u0430\u0447\u0430\u0442\u044C")));
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(App));
+</script></body></html>
